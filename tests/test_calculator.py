@@ -31,7 +31,7 @@ class CalculatorTests(unittest.TestCase):
             cls.reference = list(csv.DictReader(stream))
 
     def test_all_regions_periods_and_supply_types(self) -> None:
-        self.assertEqual(len(self.reference), 84)
+        self.assertEqual(len(self.reference), 101)
         self.assertEqual(len(self.calculator.regions), 14)
         for row in self.reference:
             for supply, column in (
@@ -44,7 +44,8 @@ class CalculatorTests(unittest.TestCase):
                         local(row["valid_from"] + "T09:00"),
                         TariffProfile(row["region"], supply),
                     )
-                    self.assertEqual(price.total, Decimal(row[column]))
+                    expected = Decimal(row[column]) if row[column] else None
+                    self.assertEqual(price.total, expected)
                     self.assertEqual(price.grid_loss, Decimal(row["grid_loss_ct"]) / 100)
 
     def test_independent_regression_values(self) -> None:
@@ -97,8 +98,13 @@ class CalculatorTests(unittest.TestCase):
         for row in self.reference:
             if not row["snap_usage_ct"]:
                 continue
-            with self.subTest(region=row["region"]):
-                moment = local("2026-07-01T10:00")
+            summer_start = row["valid_from"][:4] + "-04-01"
+            summer_end = row["valid_from"][:4] + "-10-01"
+            day = max(row["valid_from"], summer_start)
+            if day >= summer_end:
+                continue
+            with self.subTest(region=row["region"], day=day):
+                moment = local(day + "T10:00")
                 price = self.calculator.calculate(moment, TariffProfile(row["region"]))
                 self.assertEqual(price.grid_usage, Decimal(row["snap_usage_ct"]) / 100)
                 plain = self.calculator.calculate(
@@ -163,7 +169,6 @@ class CalculatorTests(unittest.TestCase):
                         "supply_type": supply,
                         "household": True,
                         "snap_eligible": False,
-                        "simulate_winap": False,
                     })
                     snapshot = self.calculator.snapshot(local("2026-06-01T12:00"), profile)
                     self.assertEqual(snapshot.current.electricity_tax, 0)
@@ -205,13 +210,13 @@ class CalculatorTests(unittest.TestCase):
 
     def test_unsupported_dates_and_vienna_year_boundary(self) -> None:
         profile = TariffProfile("STMK")
-        for moment in ("2021-12-31T23:59:59", "2027-01-01T00:00", "2030-06-01T12:00"):
+        for moment in ("2021-12-31T23:59:59", "2028-01-01T00:00", "2030-06-01T12:00"):
             with self.subTest(moment=moment):
                 self.assertIsNone(self.calculator.calculate(local(moment), profile))
         self.assertIsNotNone(self.calculator.calculate(local("2022-01-01T00:00"), profile))
-        self.assertIsNotNone(self.calculator.calculate(local("2026-12-31T23:59:59"), profile))
+        self.assertIsNotNone(self.calculator.calculate(local("2027-12-31T23:59:59"), profile))
         self.assertIsNone(self.calculator.calculate(
-            datetime(2026, 12, 31, 23, tzinfo=timezone.utc), profile
+            datetime(2027, 12, 31, 23, tzinfo=timezone.utc), profile
         ))
 
     def test_utc_and_vienna_are_equivalent(self) -> None:
@@ -246,7 +251,7 @@ class CalculatorTests(unittest.TestCase):
         ))
         self.assertEqual(sum(price.snap_active for _, price in points), 24)
         points = list(self.calculator.series(
-            local("2026-12-31T23:45"), local("2027-01-01T00:15"), TariffProfile("BGLD")
+            local("2027-12-31T23:45"), local("2028-01-01T00:15"), TariffProfile("BGLD")
         ))
         self.assertIsNotNone(points[0][1])
         self.assertIsNone(points[1][1])

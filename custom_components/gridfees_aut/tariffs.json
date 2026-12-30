@@ -1,6 +1,6 @@
 {
   "valid_from": "2022-01-01",
-  "valid_until": "2027-01-01",
+  "valid_until": "2028-01-01",
   "grid_tariffs": [
     {
       "valid_from": "2022-01-01",
@@ -381,6 +381,119 @@
           "snap_usage_ct": "14.18"
         }
       }
+    },
+    {
+      "valid_from": "2027-01-01",
+      "regions": {
+        "BGLD": {
+          "grid_usage_ct": "8.43",
+          "grid_loss_ct": "0.000",
+          "snap_usage_ct": "6.74",
+          "winap_usage_ct": "6.74"
+        },
+        "KTN": {
+          "grid_usage_ct": "10.52",
+          "grid_loss_ct": "0.667",
+          "snap_usage_ct": "8.42",
+          "winap_usage_ct": "8.42",
+          "capacity_tariff": {
+            "valid_from": "2027-07-01",
+            "grid_usage_ct": "7.79",
+            "snap_usage_ct": "6.23",
+            "winap_usage_ct": "6.23",
+            "first_10_kw_ct": "351",
+            "above_10_kw_ct": "527"
+          }
+        },
+        "KLAGENFURT": {
+          "grid_usage_ct": "6.26",
+          "grid_loss_ct": "0.629",
+          "snap_usage_ct": "5.01",
+          "winap_usage_ct": "5.01",
+          "capacity_tariff": {
+            "valid_from": "2027-07-01",
+            "grid_usage_ct": "5.68",
+            "snap_usage_ct": "4.54",
+            "winap_usage_ct": "4.54",
+            "first_10_kw_ct": "250",
+            "above_10_kw_ct": "375"
+          }
+        },
+        "NOE": {
+          "grid_usage_ct": "7.52",
+          "grid_loss_ct": "0.269",
+          "snap_usage_ct": "6.02",
+          "winap_usage_ct": "6.02"
+        },
+        "OOE": {
+          "grid_usage_ct": "6.42",
+          "grid_loss_ct": "0.559",
+          "snap_usage_ct": "5.14",
+          "winap_usage_ct": "5.14"
+        },
+        "LINZ": {
+          "grid_usage_ct": "5.96",
+          "grid_loss_ct": "0.306",
+          "snap_usage_ct": "4.77",
+          "winap_usage_ct": "4.77"
+        },
+        "SBG": {
+          "grid_usage_ct": "6.40",
+          "grid_loss_ct": "0.494",
+          "snap_usage_ct": "5.12",
+          "winap_usage_ct": "5.12",
+          "capacity_tariff": {
+            "valid_from": "2027-10-01",
+            "grid_usage_ct": "5.18",
+            "snap_usage_ct": "4.14",
+            "winap_usage_ct": "4.14",
+            "first_10_kw_ct": "210",
+            "above_10_kw_ct": "315"
+          }
+        },
+        "STMK": {
+          "grid_usage_ct": "8.29",
+          "grid_loss_ct": "0.346",
+          "snap_usage_ct": "6.63",
+          "winap_usage_ct": "6.63"
+        },
+        "GRAZ": {
+          "grid_usage_ct": "5.36",
+          "grid_loss_ct": "0.707",
+          "snap_usage_ct": "4.29",
+          "winap_usage_ct": "4.29"
+        },
+        "TIROL": {
+          "grid_usage_ct": "6.66",
+          "grid_loss_ct": "0.514",
+          "snap_usage_ct": "5.33",
+          "winap_usage_ct": "5.33"
+        },
+        "INNSBRUCK": {
+          "grid_usage_ct": "8.31",
+          "grid_loss_ct": "0.612",
+          "snap_usage_ct": "6.65",
+          "winap_usage_ct": "6.65"
+        },
+        "VBG": {
+          "grid_usage_ct": "4.21",
+          "grid_loss_ct": "0.487",
+          "snap_usage_ct": "3.37",
+          "winap_usage_ct": "3.37"
+        },
+        "WIEN": {
+          "grid_usage_ct": "6.58",
+          "grid_loss_ct": "0.588",
+          "snap_usage_ct": "5.26",
+          "winap_usage_ct": "5.26"
+        },
+        "KLEINWALSERTAL": {
+          "grid_usage_ct": "16.67",
+          "grid_loss_ct": "0.350",
+          "snap_usage_ct": "13.34",
+          "winap_usage_ct": "13.34"
+        }
+      }
     }
   ],
   "electricity_tax": [
@@ -403,6 +516,11 @@
       "valid_from": "2026-01-01",
       "household": "0.001",
       "other": "0.0082"
+    },
+    {
+      "valid_from": "2027-01-01",
+      "household": "0.015",
+      "other": "0.015"
     }
   ],
   "renewable_support": [
@@ -420,12 +538,25 @@
       "valid_from": "2026-01-01",
       "grid_usage": "0.00583",
       "grid_loss": "0.00037"
+    },
+    {
+      "valid_from": "2027-01-01",
+      "grid_usage": null,
+      "grid_loss": null
     }
   ],
-  "eeg_usage_factors": {
-    "eeg_local": "0.43",
-    "eeg_regional": "0.72"
-  },
+  "eeg_usage_factors": [
+    {
+      "valid_from": "2022-01-01",
+      "eeg_local": "0.43",
+      "eeg_regional": "0.72"
+    },
+    {
+      "valid_from": "2027-01-01",
+      "eeg_local": "0.51",
+      "eeg_regional": "0.78"
+    }
+  ],
   "electricity_tax_exempt_regions": [
     "KLEINWALSERTAL"
   ],
@@ -435,6 +566,18 @@
       "valid_until": "2026-10-01",
       "start_hour": 10,
       "end_hour": 16
+    },
+    {
+      "valid_from": "2027-04-01",
+      "valid_until": "2027-10-01",
+      "start_hour": 10,
+      "end_hour": 16
+    }
+  ],
+  "winap_windows": [
+    {
+      "valid_from": "2027-10-01",
+      "valid_until": "2028-03-31"
     }
   ]
 }

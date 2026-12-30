@@ -1,4 +1,4 @@
-"""Expose whether SNAP or the optional WiNAP simulation currently applies."""
+"""Expose whether SNAP or WiNAP currently applies."""
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.core import HomeAssistant
@@ -43,7 +43,7 @@ class GridfeesSnapSensor(GridfeesEntity, BinarySensorEntity):
 
 
 class GridfeesWinapSensor(GridfeesEntity, BinarySensorEntity):
-    """True only while the selected profile receives the simulated winter price."""
+    """True only while the selected profile receives the published winter price."""
 
     _attr_translation_key = "winap_active"
     _attr_icon = "mdi:weather-night"
@@ -55,7 +55,7 @@ class GridfeesWinapSensor(GridfeesEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Read simulation status from the snapshot used by Total grid fees."""
+        """Read tariff status from the snapshot used by Total grid fees."""
         if self.coordinator.data is None or self.coordinator.data.current is None:
             return None
-        return self.coordinator.data.current.winap_simulated_active
+        return self.coordinator.data.current.winap_active

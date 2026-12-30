@@ -19,11 +19,10 @@
 Home Assistant integration for Austrian variable grid fees and levies,
 expressed in EUR/kWh excluding VAT.
 
-## Status: 0.6.1 (Beta)
+## Status: 0.7.0 (Beta)
 
 Configure a grid area and supply type. Regular grid supply profiles additionally
-ask for the household load-profile rate, SNAP eligibility, and optional WiNAP
-simulation. Local and regional
+ask for the historical household load-profile rate and eligibility for SNAP and WiNAP. Local and regional
 EEG profiles need no tax switches: Elektrizitätsabgabe is automatically zero for
 their allocated EEG energy. Multiple different profiles can be configured;
 identical profiles are rejected. To change the assumptions of an existing regular
@@ -51,13 +50,16 @@ Each profile registers six price sensors and two binary sensors:
 | Elektrizitätsabgabe | EUR/kWh | No |
 | Erneuerbaren-Förderbeitrag (Netznutzungsentgelt) | EUR/kWh | No |
 | Erneuerbaren-Förderbeitrag (Netzverlustentgelt) | EUR/kWh | No |
+| Leistungspreis (erste 10 kW) | EUR/kW | No |
+| Leistungspreis (Anteil über 10 kW) | EUR/kW | No |
 | SNAP active | On/off | Yes |
 | WiNAP active | On/off | Yes |
 
-The five detail sensors are registered as disabled entities. Enable only the
-ones you need in **Settings → Devices & services → Entities**, including disabled
+The two Leistungspreis sensors are registered for regular grid supply profiles.
+Enable any detail or capacity-rate sensors you need in
+**Settings → Devices & services → Entities**, including disabled
 entities in the filter. Disabled entities do not publish state updates or create
-new Recorder history/statistics. Their components remain included in Total grid fees.
+new Recorder history/statistics. Total grid fees includes the five EUR/kWh components.
 
 Price sensors use measurement statistics. They represent unit prices, not
 accumulated costs. The total is the sum of the five fee and levy components.
@@ -71,17 +73,16 @@ For **Regular grid supply**, the setup asks for:
   profiles **H0, HA, or HF**. For 2026, § 7 Abs. 16 ElAbgG refers to the eligible
   persons under § 4 Abs. 1 Stromkostenzuschussgesetz. The setup help includes
   links to both provisions. This selects a reduced rate, not a tax exemption.
-- **Eligible for SNAP (Sommer-Nieder-Arbeitspreis)**: selects whether the published
-  SNAP reduction can apply. See [§ 2 Abs. 1 Z 9 und § 5 Abs. 1b SNE-V 2018](https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20010107).
-- **Simulate WiNAP (Winter-Nieder-Arbeitspreis)**: enables the optional winter
-  scenario described below. It is **off by default** and independent of the
-  summer SNAP setting.
+- **Eligible for SNAP and WiNAP**: select this if the grid operator reads your
+  electronically measured quarter-hourly consumption. The published seasonal
+  rates then apply automatically in their respective windows.
+
+From 1 January 2027, regular grid supply uses the standard Elektrizitätsabgabe
+rate of 0.015 EUR/kWh where taxable. The household setting still applies to
+eligible historical dates.
 
 For **Local EEG** and **Regional EEG**, Elektrizitätsabgabe is **automatically
-zero** for allocated EEG energy. There is no exemption switch, household
-rate question, or WiNAP simulation option. The household rate cannot change a
-zero tax component.
-SNAP does not apply to these profiles. The grid reduction and exemption from
+zero** for allocated EEG energy. The grid reduction and exemption from
 Erneuerbaren-Förderbeitrag are also applied automatically.
 
 This models qualifying renewable EEG energy consumed within the community with
@@ -97,74 +98,58 @@ Kleinwalsertal is treated separately for Elektrizitätsabgabe.
 - 14 Austrian grid tariff areas: Burgenland, Kärnten, Klagenfurt, Niederösterreich,
   Oberösterreich, Linz, Salzburg, Steiermark, Graz, Tirol, Innsbruck, Vorarlberg,
   Wien, and Kleinwalsertal.
-- Netzebene 7, non-metered capacity, single tariff.
+- Netzebene 7, standard household tariff. Before a regional switch, the
+  non-metered capacity single tariff applies. After the switch, the new Arbeitspreis applies.
 - Regular grid supply and allocated local or regional EEG energy.
-- Supported dates: **January 1, 2022 through December 31, 2026**.
+- Supported dates: **1 January 2022 through 31 December 2027**.
 - Tariff boundaries evaluated in `Europe/Vienna`, independently of the system's
   configured timezone. Forecast timestamps use the configured Home Assistant
   timezone; see below.
 
 Prices are calculated when a profile loads and refreshed at each UTC hour
 boundary. This covers Vienna midnight, seasonal tariff changes, and the 10:00 and
-16:00 SNAP boundaries, as well as the 23:00 and 05:00 simulation boundaries.
+16:00 SNAP boundaries, as well as the 23:00 and 05:00 WiNAP boundaries.
 Unchanged snapshots do not trigger unnecessary entity
 updates within the same hour. The forecast advances hourly even when the current
 unit price stays constant. The refresh timer is removed when a profile unloads.
 
-SNAP (Sommer-Nieder-Arbeitspreis) applies to eligible regular grid supply during
-the configured 2026 summer window. Published reduced Netznutzungsentgelt rates
-are used directly. EEG profiles receive their applicable Netznutzungsentgelt
-reduction instead; SNAP is not added. EEG reductions use commercial rounding to
-two decimals in cents before conversion to EUR/kWh.
+Since 2026, SNAP (Sommer-Nieder-Arbeitspreis) applies to eligible regular grid supply from
+1 April through 30 September, 10:00 to 16:00. WiNAP first applies on
+1 October 2027 at 23:00. The overnight periods run until 05:00 the following day.
+The 2027 tariff defines nights starting through 30 March. EEG reductions use
+commercial rounding to two decimals in cents before conversion to EUR/kWh.
 
 EEG profiles apply only to allocated community energy. Create a separate regular
 grid supply profile for residual supply; joining an EEG does not make all energy
 eligible for EEG rates.
 
-The scope excludes the energy purchase price, VAT, fixed Grund-/Leistungspreise,
-Entgelte für Messleistungen, local levies, biomass subsidies, and
-Erneuerbaren-Förderpauschale. WiNAP is available only as the explicit simulation
-option below; it is not part of the published tariff calculation.
+The EUR/kWh scope excludes the energy purchase price, VAT, fixed charges,
+Leistungspreise, metering charges, local levies, biomass subsidies, and
+Erneuerbaren-Förderpauschale. All sensors become unavailable outside
+the supported date range. `tariff_valid_until` is the exclusive end date.
 
-**No extrapolation:** all price sensors and SNAP status become unavailable outside
-the supported date range. Updated tariff data must be supplied in a new integration
-version before 2027. The `tariff_valid_until` attribute is an exclusive boundary.
+The published 2027 usage, loss, and electricity tax values are available from
+1 January. The 2027 variable Erneuerbaren-Förderbeitrag is pending. For regular
+grid supply, the contribution and Total grid fees report `unknown` with
+`pricing_mode: renewable_support_pending`. The affected forecast prices are
+`null`. Qualifying allocated EEG energy has a statutory exemption and keeps
+its complete price and forecast. See [Legal sources](docs/legal_sources.md).
 
-## Optional WiNAP simulation
+### Monthly capacity rates
 
-**Simulate WiNAP (Winter-Nieder-Arbeitspreis)** is off by default. Enabling it
-replaces only the variable Netznutzungsentgelt with the selected tariff's
-published SNAP price during winter nights. Other fees, taxes, and contributions
-remain calculated under their normal rules. This is a fictional scenario, not
-an announced WiNAP rate or an estimate of the future rate.
+The capacity sensors expose net monthly tariff rates. The first rate applies
+to the first 10 kW of billable demand, including exactly 10 kW. The second rate
+applies to the portion above 10 kW. These sensors provide tariff inputs for
+users who measure their own demand. They become available on the following dates.
 
-The winter window covers nights **starting from 1 October through 31 March**,
-from **23:00 to 05:00 the following day**, in Europe/Vienna. Consequently, the
-first night starts at 23:00 on 1 October and the last night ends at 05:00 on
-1 April. The overnight window follows local time through daylight saving changes.
-The simulation uses SNAP prices available in the **2026** dataset; it does not
-invent reduced prices for 2022–2025 or extend tariff validity into 2027.
+| Grid area | Effective date | First 10 kW | Portion above 10 kW |
+| --- | --- | --- | --- |
+| Kärnten | 1 July 2027 | €3.51/kW | €5.27/kW |
+| Klagenfurt | 1 July 2027 | €2.50/kW | €3.75/kW |
+| Salzburg | 1 October 2027 | €2.10/kW | €3.15/kW |
 
-The legal WiNAP first applies from **1 October 2027** under
-[§ 7 Abs. 4 und § 32 Abs. 4 SNE-G-V, BGBl. II Nr. 299/2026](https://ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_299/BGBLA_2026_II_299.html).
-Future published prices require a separate tariff-data update.
-
-The switch is available only for **Regular grid supply**. It can be enabled
-independently of summer SNAP eligibility; enabling it explicitly requests a
-fictional scenario. Allocated EEG energy never receives a simulated WiNAP
-reduction in addition to its existing EEG reduction.
-
-Total grid fees and its seven-day forecast both use the selected scenario.
-Price sensor attributes identify `winap_simulation_enabled`,
-`winap_simulated_active`, and `pricing_mode` (`published_tariffs` or
-`winap_simulation`). **SNAP active remains off during simulated winter nights**;
-it continues to describe the actual summer SNAP window only.
-**WiNAP active** is a separate binary sensor, enabled by default. It is on only
-while the optional winter simulation applies, and off when simulation is disabled,
-outside the winter window, or for allocated EEG energy. It becomes unavailable
-outside supported tariff dates. Enabling this entity does not enable simulation. The simulation
-markers remain in Recorder attributes so historical simulated prices can be
-identified. Turning the simulation off does not rewrite recorded history.
+The remaining grid areas use the transitional tariff throughout 2027.
+See [SNE-T-V 2027, § 5](https://www.ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_381/BGBLA_2026_II_381.html).
 
 ## Seven-day forecast on Total grid fees
 
@@ -194,12 +179,12 @@ data:
 
 This example uses a regular Burgenland household profile. All values are net
 **grid fees and levies**, not exchange energy prices. Forecasts use the selected
-profile's SNAP, EEG, tax, and optional WiNAP simulation assumptions. They are calculated from the supported
+profile's SNAP/WiNAP eligibility, EEG allocation, and tax settings. They are calculated from the supported
 tariff schedule rather than estimated market prices.
 
 Additional attributes identify `forecast_start`, `forecast_end`, `forecast_hours`,
 `forecast_interval_mode: change_of_value`, `forecast_timezone`, `tariff_timezone`, and
-`forecast_complete`. If any forecast hour falls outside supported tariff dates,
+`forecast_complete`. If any forecast hour has a missing price component or falls outside supported tariff dates,
 the `price_eur_per_kwh` field for that row is `null` and `forecast_complete` is `false`.
 The window still covers 168 hours; consecutive unsupported hours form one null
 period. Missing rates are never replaced by zero or carried forward from another year.
@@ -270,7 +255,7 @@ Any personal edits to the integration files will be replaced by the release.
 4. Open **Settings → Devices & services → Add integration** and search for
    **Gridfees AUT**.
 5. Select a grid area and supply type. For regular grid supply, confirm the
-   household load-profile rate, SNAP assumptions, and optional WiNAP simulation. EEG profiles finish directly
+   household load-profile rate and SNAP/WiNAP eligibility. EEG profiles finish directly
    after the grid area and supply type selection.
 6. Open the profile and verify Total grid fees and SNAP active. The five detail
    sensors are available as disabled entities and can be enabled individually.
@@ -287,16 +272,10 @@ newer supports these local brand images. No extra image configuration is needed.
 
 ### Updating from an earlier version
 
-Version **0.6.1** automatically adds the enabled **WiNAP active** indicator to
-existing profiles. Install the HACS update and restart Home Assistant; existing
-entity IDs and assumptions are preserved. Refresh the browser to reload setup
-translations.
-
-For **0.6.0**, install the HACS update and restart Home Assistant. Existing
-profiles, enabled entities, entity IDs, and saved household/SNAP choices are
-preserved. WiNAP simulation is initially off. To enable it for an existing
-regular grid profile, select **Reconfigure** in that entry's menu. No profile
-removal, manual file copying, or initial setup is required after an update.
+Install **0.7.0** through HACS and restart Home Assistant. The migration removes
+the retired WiNAP simulation option. Existing profile IDs, entity IDs and
+household/SNAP choices carry over. The saved SNAP eligibility setting controls
+both published seasonal rates. Refresh the browser to reload setup translations.
 The project is marked Beta in the documentation; releases use normal GitHub
 release tags so HACS offers them without enabling prerelease downloads.
 
@@ -345,17 +324,18 @@ used for the dataset:
   Kleinwalsertal, EEG exemptions, and the 2026 household rate in § 7 Abs. 16.
 - **Erneuerbaren-Ausbau-Gesetz (EAG)**, § 75 Abs. 5.
 - **Systemnutzungsentgelte-Grundsatzverordnung (SNE-G-V)**, § 7 Abs. 4 and
-  § 32 Abs. 4, for the WiNAP simulation window and first legal application date.
+  § 32 Abs. 4, for the WiNAP window and first application date.
+- **Systemnutzungsentgelte-Tarife-Verordnung 2027 (SNE-T-V 2027)**, §§ 2, 5, 9 and
+  11, for the 2027 tariff windows, rates, regional changes, and EEG reductions.
 
 `custom_components/gridfees_aut/tariffs.json` contains the dated rates, EEG
-factors, and SNAP windows. The optional winter scenario uses those SNAP prices
-without adding a fictional rate to the legal tariff dataset. Netznutzungsentgelt and Netzverlustentgelt are stored
-in cents/kWh; Elektrizitätsabgabe and Erneuerbaren-Förderbeitrag components are
-stored in EUR/kWh. Decimal strings preserve published precision.
+factors, and seasonal tariff windows. Netznutzungsentgelt and Netzverlustentgelt
+use cents/kWh. Elektrizitätsabgabe and Erneuerbaren-Förderbeitrag use EUR/kWh.
+Monthly capacity rates use cents/kW. Decimal strings preserve published precision.
 
 For updates, add the new dated rates, check all applicable tax and support rules,
-and extend the dataset's exclusive `valid_until` boundary only when the required
-rates are available. Update the regression fixtures and integration version too.
+and date any missing components explicitly. Update the regression checks and
+integration version too.
 
 ## Development and checks
 
@@ -365,8 +345,8 @@ Run the offline tests from the repository root:
 python -m unittest discover -s tests -v
 ```
 
-Tests cover the 84 region/period tariff records across all three supply types,
-explicit reference prices, tariff and tax boundaries, SNAP, WiNAP simulation, EEG, rounding,
+Tests cover 101 region and period tariff records across all three supply types,
+explicit reference prices, tariff and tax boundaries, SNAP, WiNAP, regional capacity rates, EEG, rounding,
 Kleinwalsertal, timezone conversion, unsupported years, invalid inputs, standard
 automatic EEG exemption, legacy profile normalization, and generated profile names.
 

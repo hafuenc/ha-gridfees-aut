@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import GridfeesConfigEntry
+from .const import SUPPLY_GRID
 from .coordinator import GridfeesCoordinator
 from .entity import GridfeesEntity
 
@@ -24,6 +25,7 @@ SENSOR_KEYS = (
     "renewable_support_usage",
     "renewable_support_loss",
 )
+CAPACITY_KEYS = ("capacity_first_10_kw", "capacity_above_10_kw")
 
 
 async def async_setup_entry(
@@ -31,8 +33,12 @@ async def async_setup_entry(
     entry: GridfeesConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create six sensors sharing the same calculated snapshot."""
-    async_add_entities(GridfeesPriceSensor(entry.runtime_data, key) for key in SENSOR_KEYS)
+    """Create sensors sharing the same calculated snapshot."""
+    coordinator = entry.runtime_data
+    keys = SENSOR_KEYS
+    if coordinator.profile.supply_type == SUPPLY_GRID:
+        keys += CAPACITY_KEYS
+    async_add_entities(GridfeesPriceSensor(coordinator, key) for key in keys)
 
 
 class GridfeesPriceSensor(GridfeesEntity, SensorEntity):
@@ -54,14 +60,24 @@ class GridfeesPriceSensor(GridfeesEntity, SensorEntity):
     def __init__(self, coordinator: GridfeesCoordinator, key: str) -> None:
         """Use measurement statistics and preserve the full underlying precision."""
         super().__init__(coordinator, key)
+        capacity = key in CAPACITY_KEYS
         self.entity_description = SensorEntityDescription(
             key=key,
             translation_key=key,
-            native_unit_of_measurement="EUR/kWh",
+            native_unit_of_measurement="EUR/kW" if capacity else "EUR/kWh",
             state_class=SensorStateClass.MEASUREMENT,
-            suggested_display_precision=5,
+            suggested_display_precision=2 if capacity else 5,
             icon="mdi:cash",
             entity_registry_enabled_default=key == "total",
+        )
+        if capacity:
+            self._attr_extra_state_attributes["billing_period"] = "month"
+
+    @property
+    def available(self) -> bool:
+        """Make monthly capacity rates available from the regional switch date."""
+        return super().available and (
+            self.entity_description.key not in CAPACITY_KEYS or self.native_value is not None
         )
 
     @property
@@ -75,15 +91,16 @@ class GridfeesPriceSensor(GridfeesEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose a seven-day forecast only on Total grid fees."""
         attributes = dict(self._attr_extra_state_attributes)
+        key = self.entity_description.key
+        if key in CAPACITY_KEYS:
+            return attributes
         current = self.coordinator.data.current if self.coordinator.data else None
-        attributes["winap_simulated_active"] = (
-            current.winap_simulated_active if current is not None else None
-        )
-        attributes["pricing_mode"] = (
-            None if current is None
-            else "winap_simulation" if current.winap_simulated_active
-            else "published_tariffs"
-        )
-        if self.entity_description.key == "total" and self.coordinator.data is not None:
+        if current is None:
+            attributes["pricing_mode"] = None
+        elif getattr(current, key) is None:
+            attributes["pricing_mode"] = "renewable_support_pending"
+        else:
+            attributes["pricing_mode"] = "published_tariffs"
+        if key == "total" and self.coordinator.data is not None:
             attributes.update(self.coordinator.data.forecast_attributes())
         return attributes

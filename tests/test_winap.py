@@ -1,4 +1,4 @@
-"""Check the opt-in winter scenario, transitions and unchanged legal tariffs."""
+"""Check published seasonal prices, pending components and regional switches."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -7,110 +7,106 @@ import sys
 import unittest
 from zoneinfo import ZoneInfo
 
-INTEGRATION = Path(__file__).resolve().parents[1] / 'custom_components/gridfees_aut'
+INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components/gridfees_aut"
 sys.path.insert(0, str(INTEGRATION))
 from calculator import TariffCalculator, TariffProfile  # noqa: E402
 
-VIENNA = ZoneInfo('Europe/Vienna')
+VIENNA = ZoneInfo("Europe/Vienna")
 
 
-def local(value):
+def local(value: str) -> datetime:
     return datetime.fromisoformat(value).replace(tzinfo=VIENNA)
 
 
 class WinapTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
-        cls.calculator = TariffCalculator.from_file(INTEGRATION / 'tariffs.json')
+    def setUpClass(cls) -> None:
+        cls.calculator = TariffCalculator.from_file(INTEGRATION / "tariffs.json")
 
-    def test_existing_profiles_default_off_and_keep_choices(self):
+    def test_retired_simulation_is_ignored(self) -> None:
         profile = TariffProfile.from_config({
-            'region':'STMK', 'supply_type':'grid', 'household':False,
-            'snap_eligible':False,
+            "region": "STMK", "supply_type": "grid", "household": False,
+            "snap_eligible": False, "simulate_winap": True,
         })
-        self.assertFalse(profile.simulate_winap)
-        self.assertFalse(profile.household)
-        self.assertFalse(profile.snap_eligible)
-        simulated = TariffProfile.from_config({**profile.as_config(), 'simulate_winap':True})
-        self.assertTrue(simulated.simulate_winap)
-        self.assertEqual(TariffProfile.from_config(simulated.as_config()), simulated)
-        self.assertNotEqual(profile, simulated)
-        with self.assertRaises(ValueError):
-            TariffProfile('STMK', simulate_winap='false')
+        self.assertEqual(profile, TariffProfile("STMK", household=False, snap_eligible=False))
+        self.assertNotIn("simulate_winap", profile.as_config())
+        price = self.calculator.calculate(local("2026-10-15T23:00"), profile)
+        self.assertFalse(price.winap_active)
+        self.assertEqual(price.grid_usage, Decimal("0.0882"))
 
-    def test_nights_starting_october_first_through_march_last(self):
-        for moment, active in (
-            ('2026-09-30T23:00',False),
-            ('2026-10-01T00:00',False),
-            ('2026-10-01T04:59:59',False),
-            ('2026-10-01T22:59:59',False),
-            ('2026-10-01T23:00',True),
-            ('2026-10-02T00:00',True),
-            ('2026-10-02T04:59:59',True),
-            ('2026-10-02T05:00',False),
-            ('2026-01-01T00:00',True),
-            ('2026-03-31T23:00',True),
-            ('2026-04-01T04:59:59',True),
-            ('2026-04-01T05:00',False),
-            ('2026-04-01T23:00',False),
-            ('2026-07-01T23:00',False),
+    def test_published_winter_price_starts_at_23_on_1_october(self) -> None:
+        for moment, expected in (
+            ("2026-10-01T23:00", False),
+            ("2027-01-15T23:00", False),
+            ("2027-09-30T23:00", False),
+            ("2027-10-01T00:00", False),
+            ("2027-10-01T22:59:59", False),
+            ("2027-10-01T23:00", True),
+            ("2027-10-02T00:00", True),
+            ("2027-10-02T04:59:59", True),
+            ("2027-10-02T05:00", False),
         ):
             with self.subTest(moment=moment):
-                price = self.calculator.calculate(local(moment), TariffProfile('STMK',simulate_winap=True))
-                self.assertEqual(price.winap_simulated_active,active)
+                price = self.calculator.calculate(local(moment), TariffProfile("STMK"))
+                self.assertEqual(price.winap_active, expected)
                 self.assertFalse(price.snap_active)
+                if moment.startswith("2027"):
+                    self.assertEqual(price.grid_usage, Decimal("0.0663" if expected else "0.0829"))
 
-    def test_all_regions_borrow_published_snap_and_change_only_usage(self):
-        for region in self.calculator.regions:
-            for eligible in (True,False):
-                with self.subTest(region=region, snap=eligible):
-                    profile = TariffProfile(region,snap_eligible=eligible,simulate_winap=True)
-                    night = self.calculator.calculate(local('2026-10-15T23:00'),profile)
-                    plain = self.calculator.calculate(local('2026-10-15T22:00'),profile)
-                    summer = self.calculator.calculate(local('2026-07-01T12:00'),TariffProfile(region))
-                    self.assertEqual(night.grid_usage,summer.grid_usage)
-                    self.assertFalse(night.snap_active)
-                    self.assertTrue(night.winap_simulated_active)
-                    for key in ('grid_loss','electricity_tax','renewable_support_usage','renewable_support_loss'):
-                        self.assertEqual(getattr(night,key),getattr(plain,key))
-        self.assertEqual(self.calculator.calculate(local('2026-10-15T23:00'),TariffProfile('STMK',simulate_winap=True)).total,Decimal('0.08116'))
-
-    def test_eeg_never_gets_simulation_or_double_reduction(self):
-        for supply in ('eeg_local','eeg_regional'):
-            config = {'region':'STMK','supply_type':supply,'simulate_winap':True}
-            self.assertFalse(TariffProfile.from_config(config).simulate_winap)
-            for moment in ('2026-01-01T01:00','2026-07-01T12:00','2026-10-15T23:00'):
-                self.assertEqual(
-                    self.calculator.calculate(local(moment),TariffProfile('STMK',supply,simulate_winap=True)),
-                    self.calculator.calculate(local(moment),TariffProfile('STMK',supply)),
-                )
-
-    def test_no_historical_or_future_rate_extrapolation(self):
-        for year in range(2022,2026):
-            moment = local(f'{year}-10-15T23:00')
-            self.assertEqual(self.calculator.calculate(moment,TariffProfile('STMK',simulate_winap=True)),self.calculator.calculate(moment,TariffProfile('STMK')))
-        self.assertIsNone(self.calculator.calculate(local('2027-10-01T23:00'),TariffProfile('STMK',simulate_winap=True)))
-
-    def test_winter_clock_changes_keep_real_hours(self):
-        for start,end,expected in (
-            ('2026-03-28T23:00','2026-03-29T05:00',5),
-            ('2026-10-24T23:00','2026-10-25T05:00',7),
+    def test_ineligible_supply_keeps_normal_usage_rate(self) -> None:
+        moment = local("2027-10-15T23:00")
+        for profile, usage in (
+            (TariffProfile("STMK", snap_eligible=False), "0.0829"),
+            (TariffProfile("STMK", "eeg_local"), "0.0423"),
+            (TariffProfile("STMK", "eeg_regional"), "0.0647"),
         ):
-            rows = list(self.calculator.series(local(start),local(end),TariffProfile('STMK',simulate_winap=True),60))
-            self.assertEqual(len(rows),expected)
-            self.assertTrue(all(p.winap_simulated_active and not p.snap_active for _,p in rows))
-            self.assertEqual(len({t.astimezone(timezone.utc) for t,_ in rows}),expected)
+            with self.subTest(profile=profile):
+                price = self.calculator.calculate(moment, profile)
+                self.assertFalse(price.winap_active)
+                self.assertEqual(price.grid_usage, Decimal(usage))
 
-    def test_forecast_uses_same_scenario_and_stops_at_five(self):
-        profile = TariffProfile('STMK',simulate_winap=True)
-        snapshot = self.calculator.snapshot(local('2026-10-15T23:34'),profile)
-        rows = snapshot.forecast_attributes()['data']
-        self.assertEqual(rows[0],{
-            'start_time':'2026-10-15T23:00:00+02:00',
-            'end_time':'2026-10-16T05:00:00+02:00',
-            'price_eur_per_kwh':float(snapshot.current.total),
-        })
-        self.assertEqual(rows[1]['end_time'],'2026-10-16T23:00:00+02:00')
-        self.assertEqual(rows[1]['price_eur_per_kwh'],0.09876)
-        self.assertEqual(len(snapshot.forecast),168)
+    def test_winter_clock_change_keeps_both_repeated_hours(self) -> None:
+        rows = list(self.calculator.series(
+            local("2027-10-30T23:00"), local("2027-10-31T05:00"), TariffProfile("STMK"), 60
+        ))
+        self.assertEqual(len(rows), 7)
+        self.assertTrue(all(price.winap_active for _, price in rows))
+        self.assertEqual(len({moment.astimezone(timezone.utc) for moment, _ in rows}), 7)
 
+    def test_regional_capacity_prices_and_usage_switch_together(self) -> None:
+        for region, before, after, before_rate, after_rate, first, above in (
+            ("KTN", "2027-06-30T23:59", "2027-07-01T00:00", "0.1052", "0.0779", "3.51", "5.27"),
+            ("KLAGENFURT", "2027-06-30T23:59", "2027-07-01T00:00", "0.0626", "0.0568", "2.50", "3.75"),
+            ("SBG", "2027-09-30T23:59", "2027-10-01T00:00", "0.0640", "0.0518", "2.10", "3.15"),
+        ):
+            with self.subTest(region=region):
+                old = self.calculator.calculate(local(before), TariffProfile(region))
+                new = self.calculator.calculate(local(after), TariffProfile(region))
+                self.assertEqual((old.grid_usage, new.grid_usage), tuple(map(Decimal, (before_rate, after_rate))))
+                self.assertEqual(old.grid_loss, new.grid_loss)
+                self.assertIsNone(old.capacity_first_10_kw)
+                self.assertIsNone(old.capacity_above_10_kw)
+                self.assertEqual(new.capacity_first_10_kw, Decimal(first))
+                self.assertEqual(new.capacity_above_10_kw, Decimal(above))
+                eeg = self.calculator.calculate(local(after), TariffProfile(region, "eeg_local"))
+                self.assertIsNone(eeg.capacity_first_10_kw)
+        for region in self.calculator.regions - {"KTN", "KLAGENFURT", "SBG"}:
+            price = self.calculator.calculate(local("2027-12-31T12:00"), TariffProfile(region))
+            self.assertIsNone(price.capacity_first_10_kw)
+            self.assertIsNone(price.capacity_above_10_kw)
+
+    def test_known_components_keep_their_rates_while_contribution_is_pending(self) -> None:
+        moment = local("2027-10-01T23:00")
+        for household in (True, False):
+            with self.subTest(household=household):
+                price = self.calculator.calculate(moment, TariffProfile("SBG", household=household))
+                self.assertEqual(price.grid_usage, Decimal("0.0414"))
+                self.assertEqual(price.grid_loss, Decimal("0.00494"))
+                self.assertEqual(price.electricity_tax, Decimal("0.015"))
+                self.assertIsNone(price.renewable_support_usage)
+                self.assertIsNone(price.renewable_support_loss)
+                self.assertIsNone(price.total)
+        eeg = self.calculator.calculate(moment, TariffProfile("STMK", "eeg_local"))
+        self.assertEqual(eeg.renewable_support_usage, 0)
+        self.assertEqual(eeg.renewable_support_loss, 0)
+        self.assertEqual(eeg.total, Decimal("0.04576"))

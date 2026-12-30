@@ -15,14 +15,14 @@ GridfeesConfigEntry = ConfigEntry[GridfeesCoordinator]
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: GridfeesConfigEntry) -> bool:
-    """Normalize assumptions and default simulations off, preserving identities."""
+    """Normalize assumptions and drop retired settings, preserving identities."""
     if entry.version != 1:
         return False
-    if entry.minor_version < 3:
+    if entry.minor_version < 4:
         hass.config_entries.async_update_entry(
             entry,
             data=TariffProfile.from_config(entry.data).as_config(),
-            minor_version=3,
+            minor_version=4,
         )
     return True
 

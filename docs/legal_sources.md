@@ -1,7 +1,7 @@
 # Legal sources
 
 This document identifies the legal texts and dated versions used for the
-supported 2022–2026 tariff dataset. Official German names are retained for grid
+supported 2022–2027 tariff dataset. Official German names are retained for grid
 areas, taxes, contributions, and fee components.
 
 ## Systemnutzungsentgelte-Verordnung 2018 (SNE-V 2018)
@@ -32,14 +32,28 @@ Innsbruck, Vorarlberg, Wien, and Kleinwalsertal.
 ## Systemnutzungsentgelte-Grundsatzverordnung (SNE-G-V)
 
 - [SNE-G-V, BGBl. II Nr. 299/2026](https://ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_299/BGBLA_2026_II_299.html), issued 12 October 2026.
-- § 7 Abs. 4: Winter-Nieder-Arbeitspreis (WiNAP), for nights starting from
-  1 October to 31 March, from 23:00 until 05:00 the following day.
+- § 6 Abs. 2: separate monthly capacity rates for the first 10 kW of billable
+  demand and for the portion above 10 kW.
 - § 32 Abs. 4: WiNAP first applies to the period beginning 1 October 2027.
+- [BGBl. II Nr. 372/2026](https://www.ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_372/BGBLA_2026_II_372.html)
+  amends the transition schedule in §§ 6 and 7.
 
-The optional WiNAP simulation borrows the selected 2026 SNAP price only as an
-explicit fictional assumption. The SNE-G-V defines the winter time window and
-first application date; it does **not** prescribe using the SNAP price as WiNAP.
-The supported tariff dataset is not extended into 2027 by this simulation.
+## Systemnutzungsentgelte-Tarife-Verordnung 2027 (SNE-T-V 2027)
+
+[SNE-T-V 2027, BGBl. II Nr. 381/2026](https://www.ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_381/BGBLA_2026_II_381.html),
+issued 22 December 2026 and applies from 1 January 2027.
+
+- § 2 Abs. 1 Z 5 and 7 define SNAP and WiNAP. The integration uses the published
+  SNE-T-V cutoff of 30 March for the final possible WiNAP night start. § 7 Abs. 4
+  SNE-G-V describes the winter period through 31 March. The 2027 dataset ends
+  on 31 December 2027.
+- § 5 Abs. 1 Z 6 gives transitional usage prices for all 14 regions. The
+  integration uses the row for non-metered demand. § 5 Abs. 2 gives the
+  replacement usage and capacity rates for Kärnten and Klagenfurt from 1 July,
+  and Salzburg from 1 October 2027.
+- § 9 gives 49% and 22% usage reductions for qualifying local and regional
+  allocated community energy on Netzebene 7. The remaining proportions are
+  0.51 and 0.78. § 11 lit. b gives the grid loss rate by grid area and level.
 
 ## Erneuerbaren-Förderbeitrag
 
@@ -49,6 +63,12 @@ The supported tariff dataset is not extended into 2027 by this simulation.
 For each year, § 2 Abs. 2 and 3 provide the Netznutzungsentgelt and
 Netzverlustentgelt contribution components. The integration includes the
 variable Arbeitspreis components for Netzebene 7 bb, not the fixed components.
+
+For 2027 the ministry announced suspension of the contribution. The
+[Parliament update of 29 December 2026](https://www.parlament.gv.at/aktuelles/pk/jahr_2026/pk1290)
+still lists the implementing regulation as pending. The 2027 contribution
+components are unknown for regular supply until the applicable values are
+verified. The exemption in § 75 Abs. 5 EAG applies to qualifying EEG energy.
 
 ## Elektrizitätsabgabegesetz (ElAbgG)
 
@@ -65,6 +85,9 @@ Dated consolidated texts:
 - [ElAbgG, 2022-05-01](https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10005027&FassungVom=2022-05-01).
 - [ElAbgG, 2025-01-01](https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10005027&FassungVom=2025-01-01).
 - [ElAbgG, 2026-04-01](https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10005027&FassungVom=2026-04-01).
+- [ElAbgG, consolidated text](https://ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10005027).
+  The temporary § 7 Abs. 16 rates expire at the end of 2026. From 2027 the
+  standard taxable rate in § 4 Abs. 2 is 0.015 EUR/kWh.
 
 For the 2026 household rate, § 7 Abs. 16 ElAbgG refers to eligible natural persons
 under [§ 4 Abs. 1 Stromkostenzuschussgesetz (SKZG)](https://www.ris.bka.gv.at/eli/bgbl/i/2022/156/P4/NOR40250760).
@@ -90,10 +113,8 @@ supply retains its household and SNAP choices.
 
 ## Scope
 
-The sensors represent variable net prices per kWh. They do not represent a
-complete electricity bill. Fixed Grund-/Leistungspreise, Entgelte für
-Messleistungen, Erneuerbaren-Förderpauschale, local levies, biomass subsidies,
-the energy purchase price, VAT, and foreign taxes or levies are not included.
-Hypothetical winter tariff reductions are applied only when the user explicitly
-enables WiNAP simulation for regular grid supply; they are marked as simulated. Dates outside the
-supported dataset do not receive extrapolated prices.
+The main sensors represent variable net prices per kWh. Two optional sensors
+provide the net monthly capacity tariff rates in EUR/kW after the regional
+switch. Fixed charges, metering charges, Erneuerbaren-Förderpauschale, local
+levies, biomass subsidies, the energy purchase price, VAT and foreign taxes
+are outside the EUR/kWh total. Date bounds apply to every rate.

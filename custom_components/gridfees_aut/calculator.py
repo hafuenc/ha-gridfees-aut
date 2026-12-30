@@ -22,13 +22,12 @@ class TariffProfile:
     supply_type: str = "grid"
     household: bool = True
     snap_eligible: bool = True
-    simulate_winap: bool = False
 
     def __post_init__(self) -> None:
         """Reject unsupported supply types and non-boolean assumptions."""
         if self.supply_type not in ("grid", "eeg_local", "eeg_regional"):
             raise ValueError("Unknown supply type")
-        for flag in (self.household, self.snap_eligible, self.simulate_winap):
+        for flag in (self.household, self.snap_eligible):
             if not isinstance(flag, bool):
                 raise ValueError("Tariff assumptions must be booleans")
 
@@ -42,7 +41,6 @@ class TariffProfile:
             supply_type=supply_type,
             household=True if eeg else data.get("household", True),
             snap_eligible=False if eeg else data.get("snap_eligible", True),
-            simulate_winap=False if eeg else data.get("simulate_winap", False),
         )
 
     def as_config(self) -> dict[str, str | bool]:
@@ -52,7 +50,6 @@ class TariffProfile:
             "supply_type": self.supply_type,
             "household": self.household,
             "snap_eligible": self.snap_eligible,
-            "simulate_winap": self.simulate_winap,
         }
 
 
@@ -63,14 +60,18 @@ class PriceBreakdown:
     grid_usage: Decimal
     grid_loss: Decimal
     electricity_tax: Decimal
-    renewable_support_usage: Decimal
-    renewable_support_loss: Decimal
+    renewable_support_usage: Decimal | None
+    renewable_support_loss: Decimal | None
     snap_active: bool
-    winap_simulated_active: bool = False
+    winap_active: bool = False
+    capacity_first_10_kw: Decimal | None = None
+    capacity_above_10_kw: Decimal | None = None
 
     @property
-    def total(self) -> Decimal:
-        """Return the sum without introducing floating-point rounding."""
+    def total(self) -> Decimal | None:
+        """Return the complete variable price when every component is known."""
+        if self.renewable_support_usage is None or self.renewable_support_loss is None:
+            return None
         return (
             self.grid_usage
             + self.grid_loss
@@ -139,14 +140,6 @@ def _in_vienna(moment: datetime) -> datetime:
     return moment.astimezone(VIENNA)
 
 
-def _winter_night(local: datetime) -> bool:
-    """Use nights starting October 1 through March 31, from 23:00 to 05:00."""
-    if 5 <= local.hour < 23:
-        return False
-    night = local.date() - timedelta(days=1) if local.hour < 5 else local.date()
-    return night.month in (10, 11, 12, 1, 2, 3)
-
-
 class TariffCalculator:
     """Evaluate a versioned tariff dataset; never extrapolate unknown years."""
 
@@ -157,9 +150,7 @@ class TariffCalculator:
         self._grid = self._dated(data["grid_tariffs"])
         self._tax = self._dated(data["electricity_tax"])
         self._support = self._dated(data["renewable_support"])
-        self._factors = {
-            key: Decimal(value) for key, value in data["eeg_usage_factors"].items()
-        }
+        self._factors = self._dated(data["eeg_usage_factors"])
         self._tax_exempt_regions = frozenset(data["electricity_tax_exempt_regions"])
         self._snap = [
             (
@@ -169,6 +160,10 @@ class TariffCalculator:
                 window["end_hour"],
             )
             for window in data["snap_windows"]
+        ]
+        self._winap = [
+            (date.fromisoformat(window["valid_from"]), date.fromisoformat(window["valid_until"]))
+            for window in data["winap_windows"]
         ]
         self.regions = frozenset(self._grid[0][1]["regions"])
 
@@ -199,14 +194,19 @@ class TariffCalculator:
         if not self.valid_from <= day < self.valid_until:
             return None
 
-        tariff = self._at(self._grid, day)["regions"][profile.region]
+        grid = self._at(self._grid, day)["regions"][profile.region]
+        capacity = grid.get("capacity_tariff")
+        if capacity is not None and day < date.fromisoformat(capacity["valid_from"]):
+            capacity = None
+        tariff = capacity if capacity is not None else grid
         usage_ct = Decimal(tariff["grid_usage_ct"])
-        loss = Decimal(tariff["grid_loss_ct"]) / HUNDRED
+        loss = Decimal(grid["grid_loss_ct"]) / HUNDRED
         eeg = profile.supply_type != "grid"
         snap = False
-        winap_simulated = False
+        winap = False
         if eeg:
-            usage_ct = (usage_ct * self._factors[profile.supply_type]).quantize(
+            factor = Decimal(self._at(self._factors, day)[profile.supply_type])
+            usage_ct = (usage_ct * factor).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
         elif profile.snap_eligible:
@@ -214,19 +214,14 @@ class TariffCalculator:
                 start <= day < end and start_hour <= local.hour < end_hour
                 for start, end, start_hour, end_hour in self._snap
             )
+            night_start = day - timedelta(days=1) if local.hour < 5 else day
+            winap = (local.hour >= 23 or local.hour < 5) and any(
+                start <= night_start < end for start, end in self._winap
+            )
             if snap:
                 usage_ct = Decimal(tariff["snap_usage_ct"])
-
-        # This opt-in scenario borrows a published SNAP price, not a WiNAP rate.
-        # Earlier years have no SNAP price and are never extrapolated.
-        if (
-            not eeg
-            and profile.simulate_winap
-            and "snap_usage_ct" in tariff
-            and _winter_night(local)
-        ):
-            usage_ct = Decimal(tariff["snap_usage_ct"])
-            winap_simulated = True
+            elif winap:
+                usage_ct = Decimal(tariff["winap_usage_ct"])
 
         tax_row = self._at(self._tax, day)
         tax = Decimal(tax_row["household" if profile.household else "other"])
@@ -234,14 +229,24 @@ class TariffCalculator:
             tax = ZERO
 
         support = self._at(self._support, day)
+        support_usage = support["grid_usage"]
+        support_loss = support["grid_loss"]
         return PriceBreakdown(
             grid_usage=usage_ct / HUNDRED,
             grid_loss=loss,
             electricity_tax=tax,
-            renewable_support_usage=ZERO if eeg else Decimal(support["grid_usage"]),
-            renewable_support_loss=ZERO if eeg else Decimal(support["grid_loss"]),
+            renewable_support_usage=ZERO if eeg else _decimal_or_none(support_usage),
+            renewable_support_loss=ZERO if eeg else _decimal_or_none(support_loss),
             snap_active=snap,
-            winap_simulated_active=winap_simulated,
+            winap_active=winap,
+            capacity_first_10_kw=(
+                Decimal(capacity["first_10_kw_ct"]) / HUNDRED
+                if capacity is not None and not eeg else None
+            ),
+            capacity_above_10_kw=(
+                Decimal(capacity["above_10_kw_ct"]) / HUNDRED
+                if capacity is not None and not eeg else None
+            ),
         )
 
     def series(
@@ -291,3 +296,7 @@ class TariffCalculator:
             forecast=tuple(intervals),
             forecast_timezone=str(display_timezone),
         )
+
+
+def _decimal_or_none(value: str | None) -> Decimal | None:
+    return None if value is None else Decimal(value)

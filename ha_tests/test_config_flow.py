@@ -14,16 +14,16 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         flow.context = {'source':source}
         return flow
 
-    async def test_regular_setup_defaults_and_saved_simulation(self):
+    async def test_regular_setup_defaults(self):
         flow = self.flow()
         with patch.object(flow,'_async_current_entries',return_value=[]):
             form = await flow.async_step_user({'region':'STMK','supply_type':'grid'})
             self.assertEqual(form['step_id'],'tariff')
             values = form['data_schema']({})
-            self.assertEqual(values,{'household':True,'snap_eligible':True,'simulate_winap':False})
-            result = await flow.async_step_tariff({**values,'simulate_winap':True})
+            self.assertEqual(values,{'household':True,'snap_eligible':True})
+            result = await flow.async_step_tariff(values)
             self.assertEqual(result['type'],'create_entry')
-            self.assertTrue(result['data']['simulate_winap'])
+            self.assertTrue(result['data']['snap_eligible'])
             self.assertEqual(result['title'],'gridfees Steiermark Regular grid supply')
 
     async def test_eeg_skips_assumptions(self):
@@ -32,7 +32,7 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(flow,'_async_current_entries',return_value=[]):
                 result = await flow.async_step_user({'region':'STMK','supply_type':supply})
             self.assertEqual(result['type'],'create_entry')
-            self.assertFalse(result['data']['simulate_winap'])
+            self.assertNotIn('simulate_winap', result['data'])
             self.assertFalse(result['data']['snap_eligible'])
 
     async def test_reconfigure_preserves_identity_and_saved_defaults(self):
@@ -42,10 +42,10 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         })
         with patch.object(flow,'_get_reconfigure_entry',return_value=entry), patch.object(flow,'_async_current_entries',return_value=[entry]), patch.object(flow,'async_update_reload_and_abort',return_value={'type':'abort','reason':'reconfigure_successful'}) as update:
             form = await flow.async_step_reconfigure()
-            self.assertEqual(form['data_schema']({}),{'household':False,'snap_eligible':False,'simulate_winap':False})
-            result = await flow.async_step_tariff({'household':False,'snap_eligible':False,'simulate_winap':True})
+            self.assertEqual(form['data_schema']({}),{'household':False,'snap_eligible':False})
+            result = await flow.async_step_tariff({'household':False,'snap_eligible':True})
             self.assertEqual(result['reason'],'reconfigure_successful')
-            update.assert_called_once_with(entry,data_updates={**entry.data,'simulate_winap':True},reason='reconfigure_successful')
+            update.assert_called_once_with(entry,data_updates={**entry.data,'snap_eligible':True},reason='reconfigure_successful')
 
     async def test_duplicate_reconfiguration_does_not_modify_either_entry(self):
         flow = self.flow('reconfigure')
@@ -53,19 +53,19 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         current = MagicMock(data={**flow._profile,'simulate_winap':False})
         duplicate = MagicMock(data={**flow._profile,'simulate_winap':True})
         with patch.object(flow,'_get_reconfigure_entry',return_value=current), patch.object(flow,'_async_current_entries',return_value=[current,duplicate]), patch.object(flow,'async_update_reload_and_abort') as update:
-            result = await flow.async_step_tariff({'household':True,'snap_eligible':True,'simulate_winap':True})
+            result = await flow.async_step_tariff({'household':True,'snap_eligible':True})
             self.assertEqual(result['reason'],'already_configured')
             update.assert_not_called()
 
-    async def test_migrate_existing_profile_defaults_simulation_off(self):
+    async def test_migrate_existing_profiles_removes_simulation(self):
         for supply in ('grid','eeg_local','eeg_regional'):
             hass = MagicMock()
-            data = {'region':'STMK','supply_type':supply,'household':False,'snap_eligible':False}
-            entry = MagicMock(version=1,minor_version=2,data=data)
+            data = {'region':'STMK','supply_type':supply,'household':False,'snap_eligible':False,'simulate_winap':True}
+            entry = MagicMock(version=1,minor_version=3,data=data)
             self.assertTrue(await async_migrate_entry(hass,entry))
             changes = hass.config_entries.async_update_entry.call_args.kwargs
-            self.assertEqual(changes['minor_version'],3)
-            self.assertFalse(changes['data']['simulate_winap'])
+            self.assertEqual(changes['minor_version'],4)
+            self.assertNotIn('simulate_winap', changes['data'])
             self.assertEqual(changes['data']['region'],'STMK')
             if supply == 'grid':
                 self.assertFalse(changes['data']['household'])

@@ -13,7 +13,6 @@ from .const import (
     CONF_HOUSEHOLD,
     CONF_REGION,
     CONF_SNAP_ELIGIBLE,
-    CONF_SIMULATE_WINAP,
     CONF_SUPPLY_TYPE,
     DOMAIN,
     REGIONS,
@@ -27,7 +26,7 @@ class GridfeesAutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Collect grid area, supply type and applicable tax assumptions."""
 
     VERSION = 1
-    MINOR_VERSION = 3
+    MINOR_VERSION = 4
 
     def __init__(self) -> None:
         """Initialize the pending tariff profile."""
@@ -77,7 +76,7 @@ class GridfeesAutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         defaults = TariffProfile.from_config(self._profile).as_config()
         fields = {
             vol.Required(key, default=defaults[key]): selector.BooleanSelector()
-            for key in (CONF_HOUSEHOLD, CONF_SNAP_ELIGIBLE, CONF_SIMULATE_WINAP)
+            for key in (CONF_HOUSEHOLD, CONF_SNAP_ELIGIBLE)
         }
 
         return self.async_show_form(

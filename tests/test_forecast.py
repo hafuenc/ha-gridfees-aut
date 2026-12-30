@@ -117,7 +117,7 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(regular.forecast[1].as_dict()["price_eur_per_kwh"], 0.0749)
         self.assertEqual(regular.forecast[7].as_dict()["price_eur_per_kwh"], 0.0918)
 
-    def test_unsupported_future_intervals_are_null_not_zero_or_extrapolated(self) -> None:
+    def test_pending_and_unsupported_intervals_are_null_not_zero_or_extrapolated(self) -> None:
         snapshot = self.calculator.snapshot(
             vienna("2026-12-31T23:30"), TariffProfile("BGLD")
         )
@@ -129,8 +129,20 @@ class ForecastTests(unittest.TestCase):
         for row in attributes["data"][1:]:
             self.assertIsNone(row["price_eur_per_kwh"])
         json.dumps(attributes, allow_nan=False)
-        unsupported = self.calculator.snapshot(
+        pending = self.calculator.snapshot(
             vienna("2027-01-01T00:00"), TariffProfile("BGLD")
+        )
+        self.assertIsNotNone(pending.current)
+        self.assertIsNone(pending.current.total)
+        self.assertEqual(len(pending.forecast_attributes()["data"]), 1)
+        self.assertTrue(all(row.price is None for row in pending.forecast))
+        exempt = self.calculator.snapshot(
+            vienna("2026-12-31T23:30"), TariffProfile("STMK", "eeg_local")
+        )
+        self.assertTrue(exempt.forecast_attributes()["forecast_complete"])
+        self.assertEqual(exempt.forecast[1].as_dict()["price_eur_per_kwh"], 0.04576)
+        unsupported = self.calculator.snapshot(
+            vienna("2028-01-01T00:00"), TariffProfile("BGLD")
         )
         self.assertIsNone(unsupported.current)
         self.assertTrue(all(row.price is None for row in unsupported.forecast))

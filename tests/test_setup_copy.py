@@ -24,5 +24,6 @@ class SetupCopyTests(unittest.TestCase):
         used = set(re.findall(r'\{(\w+)\}', '\n'.join(descriptions.values())))
         self.assertEqual(used,set(placeholders))
         self.assertTrue(all(url.startswith('https://') for url in placeholders.values()))
-        self.assertIn('1 October 2027',descriptions['simulate_winap'])
+        self.assertNotIn('simulate_winap', descriptions)
+        self.assertIn('1 October 2027', descriptions['snap_eligible'])
 
