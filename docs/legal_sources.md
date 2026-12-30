@@ -64,11 +64,13 @@ For each year, § 2 Abs. 2 and 3 provide the Netznutzungsentgelt and
 Netzverlustentgelt contribution components. The integration includes the
 variable Arbeitspreis components for Netzebene 7 bb, not the fixed components.
 
-For 2027 the ministry announced suspension of the contribution. The
-[Parliament update of 29 December 2026](https://www.parlament.gv.at/aktuelles/pk/jahr_2026/pk1290)
-still lists the implementing regulation as pending. The 2027 contribution
-components are unknown for regular supply until the applicable values are
-verified. The exemption in § 75 Abs. 5 EAG applies to qualifying EEG energy.
+For 2027, the dataset models both variable components as 0 EUR/kWh for all
+grid areas. This assumption follows the ministry's announcement in the
+[BMWET Jahresbilanz 2026, page 12](https://www.bmwet.gv.at/dam/jcr%3A52b259c5-07f5-4bf0-9213-3c1549c42287/26%2012%2023%20BMWET%20Jahresbilanz%20Kyjiw%20und%20Barrierefreiheit_261223.pdf#page=12).
+The [Parliament update of 29 December 2026](https://www.parlament.gv.at/aktuelles/pk/jahr_2026/pk1290)
+still listed the implementing regulation as pending. Check the final regulation
+before using these figures for billing. The exemption in § 75 Abs. 5 EAG
+applies separately to qualifying EEG energy.
 
 ## Elektrizitätsabgabegesetz (ElAbgG)
 

@@ -19,7 +19,7 @@
 Home Assistant integration for Austrian variable grid fees and levies,
 expressed in EUR/kWh excluding VAT.
 
-## Status: 0.7.0 (Beta)
+## Status: 0.7.1 (Beta)
 
 Configure a grid area and supply type. Regular grid supply profiles additionally
 ask for the historical household load-profile rate and eligibility for SNAP and WiNAP. Local and regional
@@ -128,12 +128,28 @@ Leistungspreise, metering charges, local levies, biomass subsidies, and
 Erneuerbaren-Förderpauschale. All sensors become unavailable outside
 the supported date range. `tariff_valid_until` is the exclusive end date.
 
-The published 2027 usage, loss, and electricity tax values are available from
-1 January. The 2027 variable Erneuerbaren-Förderbeitrag is pending. For regular
-grid supply, the contribution and Total grid fees report `unknown` with
-`pricing_mode: renewable_support_pending`. The affected forecast prices are
-`null`. Qualifying allocated EEG energy has a statutory exemption and keeps
-its complete price and forecast. See [Legal sources](docs/legal_sources.md).
+### 2027 contribution and automation checks
+
+For 2027, Gridfees AUT uses **0 EUR/kWh** for both variable components of
+the Erneuerbaren-Förderbeitrag based on the ministry's announced suspension.
+The total still includes grid usage, grid losses and applicable electricity tax.
+See [the basis for this assumption](docs/legal_sources.md#erneuerbaren-förderbeitrag).
+
+At midnight on 1 January 2027 in Vienna, regular grid supply in Steiermark
+costs 0.10136 EUR/kWh in variable grid fees before VAT. In Burgenland the
+corresponding value is 0.09930 EUR/kWh. A forecast spanning midnight contains
+separate price periods for the two years.
+
+Before scheduling loads, check the current price and the seven-day forecast.
+Use your own Total grid fees entity ID in this Home Assistant template.
+
+```jinja
+{% set fees = 'sensor.gridfees_steiermark_regular_grid_supply_total_grid_fees' %}
+{{ is_number(states(fees)) and state_attr(fees, 'forecast_complete') == true }}
+```
+
+A zero contribution is valid. If the check fails, defer the calculation or
+inspect the covered periods in `data` before using a shorter horizon.
 
 ### Monthly capacity rates
 
@@ -272,40 +288,14 @@ newer supports these local brand images. No extra image configuration is needed.
 
 ### Updating from an earlier version
 
-Install **0.7.0** through HACS and restart Home Assistant. The migration removes
-the retired WiNAP simulation option. Existing profile IDs, entity IDs and
-household/SNAP choices carry over. The saved SNAP eligibility setting controls
-both published seasonal rates. Refresh the browser to reload setup translations.
-The project is marked Beta in the documentation; releases use normal GitHub
-release tags so HACS offers them without enabling prerelease downloads.
+Install **0.7.1** through HACS and restart Home Assistant. Existing profiles
+and entity IDs carry over. In **Developer tools → States**, open Total grid
+fees and check the prices in `data` for periods crossing 1 January 2027.
+The two contribution sensors show zero during 2027 when enabled.
 
-Replace the integration files, including subfolders, and restart Home Assistant.
-Version 0.5.2 restores the `service` integration type so Gridfees AUT appears in
-**Add integration**. Version 0.5.1 used `entity`, which Home Assistant excludes
-from that list. Home Assistant controls the **Services** heading based on this
-type. Existing profiles and entity IDs are preserved. For this update alone,
-replace `manifest.json`, restart Home Assistant, and refresh the browser page.
-
-Version 0.4.0 adds the forecast automatically to existing Total grid fees sensors;
-no profile recreation is needed for the forecast. Verify `data` under
-**Developer tools → States** after updating.
-
-Existing profiles receive the new official component names and generated device
-names. Generated profile titles from older versions are updated; custom titles
-and user-assigned device names are preserved. Entity unique IDs and existing
-entity IDs remain stable, so existing references continue to work.
-
-Home Assistant preserves the enabled/disabled state of entities that are already
-registered. **If your five detail sensors were created enabled in 0.2.x, disable
-those you do not need once in the entity settings.** The new defaults apply when
-entities are first registered. Previously recorded history is not deleted.
-
-Version 0.5.0 automatically migrates existing profiles and removes the retired
-EEG exemption setting. All local and regional EEG profiles, including those that
-previously had the exemption switched off, now use zero Elektrizitätsabgabe.
-The current total and its seven-day forecast are recalculated. Regular grid supply
-keeps its saved household and SNAP choices. Profile recreation is not required,
-and existing entity IDs and historical records remain unchanged.
+For upgrades from versions before 0.7.0, the migration removes the WiNAP
+simulation setting. The saved SNAP eligibility setting controls both seasonal
+rates. See the [release notes](docs/releases/) for earlier migrations.
 
 HACS distribution requires a public repository and a published GitHub release.
 See [Release preparation](docs/releasing.md) for the maintainer workflow.

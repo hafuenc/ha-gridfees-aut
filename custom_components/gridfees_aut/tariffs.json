@@ -541,8 +541,8 @@
     },
     {
       "valid_from": "2027-01-01",
-      "grid_usage": null,
-      "grid_loss": null
+      "grid_usage": "0",
+      "grid_loss": "0"
     }
   ],
   "eeg_usage_factors": [

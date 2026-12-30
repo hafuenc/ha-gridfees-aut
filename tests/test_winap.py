@@ -1,4 +1,4 @@
-"""Check published seasonal prices, pending components and regional switches."""
+"""Check published seasonal prices, zero contributions and regional switches."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -95,7 +95,7 @@ class WinapTests(unittest.TestCase):
             self.assertIsNone(price.capacity_first_10_kw)
             self.assertIsNone(price.capacity_above_10_kw)
 
-    def test_known_components_keep_their_rates_while_contribution_is_pending(self) -> None:
+    def test_2027_total_includes_zero_contributions(self) -> None:
         moment = local("2027-10-01T23:00")
         for household in (True, False):
             with self.subTest(household=household):
@@ -103,9 +103,9 @@ class WinapTests(unittest.TestCase):
                 self.assertEqual(price.grid_usage, Decimal("0.0414"))
                 self.assertEqual(price.grid_loss, Decimal("0.00494"))
                 self.assertEqual(price.electricity_tax, Decimal("0.015"))
-                self.assertIsNone(price.renewable_support_usage)
-                self.assertIsNone(price.renewable_support_loss)
-                self.assertIsNone(price.total)
+                self.assertEqual(price.renewable_support_usage, 0)
+                self.assertEqual(price.renewable_support_loss, 0)
+                self.assertEqual(price.total, Decimal("0.06134"))
         eeg = self.calculator.calculate(moment, TariffProfile("STMK", "eeg_local"))
         self.assertEqual(eeg.renewable_support_usage, 0)
         self.assertEqual(eeg.renewable_support_loss, 0)

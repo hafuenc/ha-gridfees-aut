@@ -117,25 +117,17 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(regular.forecast[1].as_dict()["price_eur_per_kwh"], 0.0749)
         self.assertEqual(regular.forecast[7].as_dict()["price_eur_per_kwh"], 0.0918)
 
-    def test_pending_and_unsupported_intervals_are_null_not_zero_or_extrapolated(self) -> None:
+    def test_2027_prices_and_unsupported_2028_intervals(self) -> None:
         snapshot = self.calculator.snapshot(
             vienna("2026-12-31T23:30"), TariffProfile("BGLD")
         )
         attributes = snapshot.forecast_attributes()
         self.assertIsNotNone(snapshot.current)
         self.assertEqual(len(attributes["data"]), 2)
-        self.assertFalse(attributes["forecast_complete"])
+        self.assertTrue(attributes["forecast_complete"])
         self.assertEqual(attributes["data"][0]["price_eur_per_kwh"], 0.0918)
-        for row in attributes["data"][1:]:
-            self.assertIsNone(row["price_eur_per_kwh"])
+        self.assertEqual(attributes["data"][1]["price_eur_per_kwh"], 0.0993)
         json.dumps(attributes, allow_nan=False)
-        pending = self.calculator.snapshot(
-            vienna("2027-01-01T00:00"), TariffProfile("BGLD")
-        )
-        self.assertIsNotNone(pending.current)
-        self.assertIsNone(pending.current.total)
-        self.assertEqual(len(pending.forecast_attributes()["data"]), 1)
-        self.assertTrue(all(row.price is None for row in pending.forecast))
         exempt = self.calculator.snapshot(
             vienna("2026-12-31T23:30"), TariffProfile("STMK", "eeg_local")
         )
@@ -154,7 +146,7 @@ class ForecastTests(unittest.TestCase):
             "2026-09-30T12:30",  # End of SNAP season.
             "2026-03-28T12:30",  # Spring clock change and April tariff boundary.
             "2026-10-24T12:30",  # Autumn clock change.
-            "2026-12-31T23:30",  # Boundary of supported rates.
+            "2026-12-31T23:30",  # New annual rates.
         ):
             with self.subTest(moment=moment):
                 snapshot = self.calculator.snapshot(vienna(moment), TariffProfile("BGLD"))

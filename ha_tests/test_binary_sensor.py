@@ -83,13 +83,13 @@ class BinarySensorTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sensor.native_value, Decimal(price))
                 self.assertEqual(sensor.extra_state_attributes['billing_period'], 'month')
 
-    def test_pending_total_is_unknown_and_keeps_forecast_attributes(self):
+    def test_2027_total_has_complete_forecast(self):
         coordinator = self.coordinator('2027-01-01T00:00')
         total = GridfeesPriceSensor(coordinator, 'total')
         self.assertTrue(total.available)
-        self.assertIsNone(total.native_value)
-        self.assertFalse(total.extra_state_attributes['forecast_complete'])
-        self.assertEqual(total.extra_state_attributes['pricing_mode'], 'renewable_support_pending')
+        self.assertEqual(total.native_value, Decimal('0.10136'))
+        self.assertTrue(total.extra_state_attributes['forecast_complete'])
+        self.assertEqual(total.extra_state_attributes['pricing_mode'], 'published_tariffs')
         usage = GridfeesPriceSensor(coordinator, 'grid_usage')
         self.assertEqual(usage.native_value, Decimal('0.0829'))
         self.assertEqual(usage.extra_state_attributes['pricing_mode'], 'published_tariffs')
